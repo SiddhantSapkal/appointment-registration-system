@@ -14,20 +14,23 @@ It provides two interfaces:
 - Register a patient with **name** and **mobile number**
 - Auto-generate an appointment number (`APT-001`, `APT-002`, ...)
 - Save appointment details in a JSON file (`data/appointments.json`)
-- Display registered appointments in a table
+- Display registered appointments in a table (with current "Now Serving" highlight)
 - Call an appointment with a **Call** button
 - Update appointment status: **Waiting**, **Called**, **Completed**
 - Live display screen updates when the doctor calls an appointment (SSE)
 - Current appointment recovery after browser refresh (state is read from server/JSON)
-- Notification sound on the display screen when a new appointment is called (bonus)
+- Notification chime + voice announcement on the display screen when a new appointment is called (bonus)
+- "Test Announcement" button on display to unlock/verify browser audio
+- "Next Waiting" queue panel on display
+- Supports multiple display screens connected at the same time (SSE broadcast)
 
 ## Tech Stack
 
 - **Backend:** Node.js (built-in `http`, `fs`, `path` modules)
 - **Frontend:** HTML, CSS, JavaScript (no framework)
 - **Data storage:** JSON file (`data/appointments.json`)
-- **Real-time communication:** Server-Sent Events (SSE) using standard browser `EventSource` and Node HTTP streaming
-- **Notification sound:** Web Audio API (standard browser API)
+- **Real-time communication:** Server-Sent Events (SSE) using standard browser `EventSource` and Node HTTP streaming (supports multiple display clients)
+- **Notification sound / announcement:** Web Audio API (chime) + browser SpeechSynthesis (voice announcement)
 - **KeshavSoft library:** `json-write-path` (npm) for JSONPath-based appointment field updates
 
 External dependency (KeshavSoft): `json-write-path`.
@@ -167,7 +170,8 @@ Screenshots of both interfaces are included in the `screenshots/` folder:
 
 ## Notes
 
-- The display uses browser audio; most browsers require a user interaction before sound can play. Click/tap the display page once if sound is blocked.
+- The display uses browser audio/speech; most browsers require a user interaction before sound can play. Use the **Test Announcement** button (or click/tap the page once) to enable audio.
+- Multiple display screens can be opened at the same time; all receive live updates via SSE.
 - Data is stored locally in `data/appointments.json`.
 - The implementation is intentionally small and readable for assessment review.
 

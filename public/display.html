@@ -19,8 +19,13 @@
       <div class="topbar-actions">
         <label class="sound-toggle" title="Enable sound for call notifications">
           <input type="checkbox" id="sound-enabled" checked>
-          <span>Sound notifications</span>
+          <span>Sound</span>
         </label>
+        <label class="sound-toggle" title="Read appointment aloud when called">
+          <input type="checkbox" id="voice-enabled" checked>
+          <span>Voice announcement</span>
+        </label>
+        <button type="button" class="btn btn-secondary btn-small" id="test-sound-btn">Test Announcement</button>
         <a class="btn btn-secondary" href="/" target="_blank" rel="noopener">Open Doctor Screen</a>
       </div>
     </header>
@@ -41,12 +46,26 @@
         </div>
       </section>
 
-      <aside class="display-side">
+      <aside class="display-side" style="display:flex; flex-direction:column; gap:24px;">
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Next Waiting</h2>
+              <p>Upcoming patients in queue order.</p>
+            </div>
+          </div>
+          <div class="card-body">
+            <ul class="recent-list" id="next-list">
+              <li class="muted">No waiting appointments.</li>
+            </ul>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header">
             <div>
               <h2>Recent Calls</h2>
-              <p>Latest appointments in the queue.</p>
+              <p>Latest called/completed appointments.</p>
             </div>
           </div>
           <div class="card-body">
@@ -63,6 +82,7 @@
         <span class="connection-dot" id="connection-dot" aria-hidden="true"></span>
         <span id="connection-text">Connecting...</span>
       </div>
+      <div class="muted">Supports multiple display screens (live SSE updates).</div>
       <div id="last-updated">Last updated: --</div>
     </div>
   </div>

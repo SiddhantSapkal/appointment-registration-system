@@ -9,8 +9,12 @@
   const statTotal = document.getElementById("stat-total");
   const statWaiting = document.getElementById("stat-waiting");
   const statCompleted = document.getElementById("stat-completed");
+  const nowServingEl = document.getElementById("doctor-now-serving");
+  const nowServingMetaEl = document.getElementById("doctor-now-serving-meta");
+  const nowServingStatusEl = document.getElementById("doctor-now-serving-status");
 
   let appointments = [];
+  let currentCalledId = null;
 
   function showMessage(text, type) {
     messageEl.textContent = text;
@@ -72,9 +76,10 @@
       const time = a.calledAt ? `Called ${formatTime(a.calledAt)}` : (a.createdAt ? `Registered ${formatTime(a.createdAt)}` : "");
       const callDisabled = a.status === "Completed" ? "disabled" : "";
       const callLabel = a.status === "Called" ? "Call Again" : "Call";
+      const isCurrent = a.id === currentCalledId;
       return `
-        <tr data-id="${escapeHtml(a.id)}">
-          <td class="mono">${escapeHtml(a.id)}</td>
+        <tr data-id="${escapeHtml(a.id)}" style="${isCurrent ? "background:#f0f9f4;" : ""}">
+          <td class="mono">${escapeHtml(a.id)}${isCurrent ? '<div style="font-size:11px;color:#1a7a52;font-weight:700;margin-top:4px;">NOW SERVING</div>' : ""}</td>
           <td>
             <div>${escapeHtml(a.name)}</div>
             <div class="muted" style="font-size:12px;margin-top:2px;">${escapeHtml(time)}</div>
@@ -100,13 +105,28 @@
     }).join("");
   }
 
+  function renderNowServing() {
+    const current = appointments.find((a) => a.id === currentCalledId) || null;
+    if (!current) {
+      nowServingEl.textContent = "No appointment called";
+      nowServingMetaEl.textContent = "Call a patient from the list to update the display screen.";
+      nowServingStatusEl.innerHTML = "";
+      return;
+    }
+    nowServingEl.textContent = `${current.id} — ${current.name}`;
+    nowServingMetaEl.textContent = `Token ${current.number} • Mobile ${current.mobile}`;
+    nowServingStatusEl.innerHTML = statusBadge(current.status);
+  }
+
   async function loadAppointments() {
     try {
       const res = await fetch("/api/appointments", { cache: "no-store" });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to load appointments.");
       appointments = Array.isArray(data.appointments) ? data.appointments : [];
+      currentCalledId = data.currentCalledId || null;
       renderAppointments();
+      renderNowServing();
     } catch (err) {
       tbody.innerHTML = `<tr class="empty-row"><td colspan="5">Could not load appointments. ${escapeHtml(err.message)}</td></tr>`;
     }
@@ -213,8 +233,12 @@
           const payload = JSON.parse(e.data);
           if (Array.isArray(payload.appointments)) {
             appointments = payload.appointments;
-            renderAppointments();
           }
+          if (Object.prototype.hasOwnProperty.call(payload || {}, "currentCalledId")) {
+            currentCalledId = payload.currentCalledId || null;
+          }
+          renderAppointments();
+          renderNowServing();
         } catch {
           // ignore malformed event
         }

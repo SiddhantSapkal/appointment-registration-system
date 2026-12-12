@@ -3,10 +3,13 @@
   const currentMeta = document.getElementById("current-meta");
   const currentStatusBadge = document.getElementById("current-status-badge");
   const recentList = document.getElementById("recent-list");
+  const nextList = document.getElementById("next-list");
   const connectionDot = document.getElementById("connection-dot");
   const connectionText = document.getElementById("connection-text");
   const lastUpdatedEl = document.getElementById("last-updated");
   const soundEnabledInput = document.getElementById("sound-enabled");
+  const voiceEnabledInput = document.getElementById("voice-enabled");
+  const testSoundBtn = document.getElementById("test-sound-btn");
 
   let lastCalledId = null;
   let lastCalledAt = null;
@@ -68,6 +71,7 @@
     const tones = [
       { freq: 740, start: now, duration: 0.18 },
       { freq: 988, start: now + 0.2, duration: 0.28 },
+      { freq: 1175, start: now + 0.42, duration: 0.22 },
     ];
 
     tones.forEach(({ freq, start, duration }) => {
@@ -76,13 +80,39 @@
       osc.type = "sine";
       osc.frequency.setValueAtTime(freq, start);
       gain.gain.setValueAtTime(0.0001, start);
-      gain.gain.exponentialRampToValueAtTime(0.25, start + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.22, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(start);
       osc.stop(start + duration + 0.02);
     });
+  }
+
+  function speakAppointment(appointment) {
+    if (!voiceEnabledInput || !voiceEnabledInput.checked) return;
+    if (!("speechSynthesis" in window)) return;
+    const name = appointment && appointment.name ? String(appointment.name) : "Patient";
+    const id = appointment && appointment.id ? String(appointment.id) : "next appointment";
+    const spokenId = id.replace(/-/g, " ").split("").join(" ").replace(/\s+/g, " ").trim();
+    const text = `Now serving ${spokenId}. ${name}.`;
+
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(text);
+      utterance.rate = 0.95;
+      utterance.pitch = 1;
+      utterance.volume = 1;
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      // Speech synthesis not available; chime still plays.
+    }
+  }
+
+  function announceAppointment(appointment) {
+    playChime();
+    // Delay speech slightly so it follows the chime.
+    setTimeout(() => speakAppointment(appointment), 700);
   }
 
   function renderCurrent(current) {
@@ -115,25 +145,48 @@
   function renderRecent(appointments) {
     if (!Array.isArray(appointments) || appointments.length === 0) {
       recentList.innerHTML = '<li class="muted">No appointments yet.</li>';
+      nextList.innerHTML = '<li class="muted">No waiting appointments.</li>';
       return;
     }
 
-    // Show most recently called first; fall back to newest registered.
-    const sorted = [...appointments].sort((a, b) => {
-      const aTime = a.calledAt || a.createdAt || "";
-      const bTime = b.calledAt || b.createdAt || "";
-      return String(bTime).localeCompare(String(aTime)) || (b.number - a.number);
-    }).slice(0, 8);
+    const waiting = [...appointments]
+      .filter((a) => a.status === "Waiting")
+      .sort((a, b) => a.number - b.number)
+      .slice(0, 6);
 
-    recentList.innerHTML = sorted.map((a) => `
-      <li>
-        <div class="recent-main">
-          <div class="recent-name">${escapeHtml(a.name)}</div>
-          <div class="recent-id">${escapeHtml(a.id)} &middot; Token ${escapeHtml(String(a.number))}</div>
-        </div>
-        <span class="badge ${statusBadgeClass(a.status)}">${escapeHtml(a.status)}</span>
-      </li>
-    `).join("");
+    nextList.innerHTML = waiting.length
+      ? waiting.map((a, idx) => `
+        <li>
+          <div class="recent-main">
+            <div class="recent-name">${idx === 0 ? "Next: " : ""}${escapeHtml(a.name)}</div>
+            <div class="recent-id">${escapeHtml(a.id)} &middot; Token ${escapeHtml(String(a.number))}</div>
+          </div>
+          <span class="badge ${statusBadgeClass(a.status)}">${escapeHtml(a.status)}</span>
+        </li>
+      `).join("")
+      : '<li class="muted">No waiting appointments.</li>';
+
+    // Show most recently called/completed first.
+    const recent = [...appointments]
+      .filter((a) => a.calledAt || a.status === "Called" || a.status === "Completed")
+      .sort((a, b) => {
+        const aTime = a.calledAt || a.completedAt || a.createdAt || "";
+        const bTime = b.calledAt || b.completedAt || b.createdAt || "";
+        return String(bTime).localeCompare(String(aTime)) || (b.number - a.number);
+      })
+      .slice(0, 6);
+
+    recentList.innerHTML = recent.length
+      ? recent.map((a) => `
+        <li>
+          <div class="recent-main">
+            <div class="recent-name">${escapeHtml(a.name)}</div>
+            <div class="recent-id">${escapeHtml(a.id)} &middot; Token ${escapeHtml(String(a.number))}</div>
+          </div>
+          <span class="badge ${statusBadgeClass(a.status)}">${escapeHtml(a.status)}</span>
+        </li>
+      `).join("")
+      : '<li class="muted">No called appointments yet.</li>';
   }
 
   function handleState(payload, options) {
@@ -206,9 +259,9 @@
       source.addEventListener("called", (event) => {
         try {
           const payload = JSON.parse(event.data);
-          // A call happened: play sound and refresh full state.
+          // A call happened: announce and refresh full state.
           if (payload && payload.current) {
-            playChime();
+            announceAppointment(payload.current);
             lastCalledId = payload.current.id;
             lastCalledAt = payload.current.calledAt || null;
           }
@@ -267,6 +320,12 @@
   soundEnabledInput.addEventListener("change", () => {
     if (soundEnabledInput.checked) ensureAudioContext();
   });
+  if (testSoundBtn) {
+    testSoundBtn.addEventListener("click", () => {
+      ensureAudioContext();
+      announceAppointment({ id: "APT-000", name: "Test Patient", number: 0 });
+    });
+  }
 
   // Initial load (recover current appointment after refresh)
   fetchInitialState();

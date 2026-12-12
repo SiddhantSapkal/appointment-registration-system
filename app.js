@@ -117,6 +117,7 @@ function emitState() {
   broadcast("state", {
     current: getCurrentAppointment(db),
     appointments: db.appointments,
+    currentCalledId: db.currentCalledId || null,
   });
 }
 
