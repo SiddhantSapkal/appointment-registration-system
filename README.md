@@ -1,4 +1,6 @@
-# Appointment Registration & Notification System
+﻿# Appointment Registration & Notification System
+
+Repository: https://github.com/SiddhantSapkal/appointment-registration-system
 
 A small Appointment Registration and Notification System built for the KeshavSoft Practical Developer Assessment.
 
@@ -46,27 +48,27 @@ Primary resource explored: https://github.com/keshavsoft
 
 ### KeshavSoft packages/libraries used
 
-- **`json-write-path`** (KeshavSoft, npm/GitHub) — used in `app.js` for JSONPath-based appointment field updates during call/status changes.
+- **`json-write-path`** (KeshavSoft, npm/GitHub) â€” used in `app.js` for JSONPath-based appointment field updates during call/status changes.
 
 ### External dependencies
 
-- **`json-write-path`** (KeshavSoft package) — required for the JSON mutation step described above. No other external dependencies.
+- **`json-write-path`** (KeshavSoft package) â€” required for the JSON mutation step described above. No other external dependencies.
 
 ## Application Architecture
 
 ```text
 appointment-system/
-├── app.js                  # Node.js HTTP server (API + static file serving + SSE)
-├── package.json
-├── README.md
-├── data/
-│   └── appointments.json   # JSON data store
-└── public/
-    ├── index.html          # Doctor / Registration interface
-    ├── doctor.js           # Doctor UI logic (register, list, call, status update)
-    ├── display.html        # Waiting-area display interface
-    ├── display.js          # Display UI logic (SSE updates, sound notification)
-    └── styles.css          # Shared styles
+â”œâ”€â”€ app.js                  # Node.js HTTP server (API + static file serving + SSE)
+â”œâ”€â”€ package.json
+â”œâ”€â”€ README.md
+â”œâ”€â”€ data/
+â”‚   â””â”€â”€ appointments.json   # JSON data store
+â””â”€â”€ public/
+    â”œâ”€â”€ index.html          # Doctor / Registration interface
+    â”œâ”€â”€ doctor.js           # Doctor UI logic (register, list, call, status update)
+    â”œâ”€â”€ display.html        # Waiting-area display interface
+    â”œâ”€â”€ display.js          # Display UI logic (SSE updates, sound notification)
+    â””â”€â”€ styles.css          # Shared styles
 ```
 
 ### Backend (`app.js`)
@@ -168,3 +170,4 @@ Screenshots of both interfaces are included in the `screenshots/` folder:
 - The display uses browser audio; most browsers require a user interaction before sound can play. Click/tap the display page once if sound is blocked.
 - Data is stored locally in `data/appointments.json`.
 - The implementation is intentionally small and readable for assessment review.
+
