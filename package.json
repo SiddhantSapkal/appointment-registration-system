@@ -11,6 +11,7 @@
     "node": ">=18"
   },
   "dependencies": {
-    "json-write-path": "^1.6.1"
+    "json-write-path": "^1.6.1",
+    "ws": "^8.23.2"
   }
 }

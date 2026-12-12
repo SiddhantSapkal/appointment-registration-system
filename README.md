@@ -15,25 +15,28 @@ It provides two interfaces:
 - Auto-generate an appointment number (`APT-001`, `APT-002`, ...)
 - Save appointment details in a JSON file (`data/appointments.json`)
 - Display registered appointments in a table (with current "Now Serving" highlight)
-- Call an appointment with a **Call** button
-- Update appointment status: **Waiting**, **Called**, **Completed**
-- Live display screen updates when the doctor calls an appointment (SSE)
+- Call an appointment with a **Call** button, **Recall**, **Call Next**, and quick **Complete**
+- Update appointment status: **Waiting**, **Called**, **Completed** (plus **Missed** extra status)
+- Real contact actions from doctor screen: **Phone** (`tel:`) and **WhatsApp** links for the patient's mobile number
+- Live display screen updates when the doctor calls an appointment (WebSocket primary, SSE fallback)
 - Current appointment recovery after browser refresh (state is read from server/JSON)
 - Notification chime + voice announcement on the display screen when a new appointment is called (bonus)
-- "Test Announcement" button on display to unlock/verify browser audio
-- "Next Waiting" queue panel on display
-- Supports multiple display screens connected at the same time (SSE broadcast)
+- "Test Announcement" and **Fullscreen** controls on display
+- "Next Waiting" queue panel and recent-calls panel on display
+- Supports multiple display screens connected at the same time (broadcast to WS/SSE clients)
 
 ## Tech Stack
 
 - **Backend:** Node.js (built-in `http`, `fs`, `path` modules)
 - **Frontend:** HTML, CSS, JavaScript (no framework)
 - **Data storage:** JSON file (`data/appointments.json`)
-- **Real-time communication:** Server-Sent Events (SSE) using standard browser `EventSource` and Node HTTP streaming (supports multiple display clients)
+- **Real-time communication:** WebSocket (`ws` on server, browser WebSocket on display) with SSE fallback (`/api/events`)
 - **Notification sound / announcement:** Web Audio API (chime) + browser SpeechSynthesis (voice announcement)
 - **KeshavSoft library:** `json-write-path` (npm) for JSONPath-based appointment field updates
 
-External dependency (KeshavSoft): `json-write-path`.
+Dependencies:
+- `json-write-path` (KeshavSoft) — JSONPath-based JSON mutation for appointment status updates.
+- `ws` — WebSocket server for real-time display updates (bonus). SSE fallback is also implemented.
 
 ## KeshavSoft Libraries / Repositories Reviewed and Used
 
@@ -55,7 +58,8 @@ Primary resource explored: https://github.com/keshavsoft
 
 ### External dependencies
 
-- **`json-write-path`** (KeshavSoft package) â€” required for the JSON mutation step described above. No other external dependencies.
+- **`json-write-path`** (KeshavSoft package) ? required for JSONPath-based appointment updates.
+- **`ws`** (third-party npm package) ? required for the WebSocket real-time channel (`/ws`) bonus. SSE fallback is also implemented using standard Node/browser APIs.
 
 ## Application Architecture
 
@@ -80,13 +84,15 @@ appointment-system/
 - Exposes JSON APIs:
   - `GET /api/appointments` - list appointments
   - `POST /api/appointments` - register a new appointment (validates input, generates number, saves to JSON)
+  - `POST /api/appointments/call-next` - call the next waiting appointment
   - `POST /api/appointments/:id/call` - mark appointment as Called and set it as the current appointment
-  - `POST /api/appointments/:id/status` - update status (`Waiting` / `Called` / `Completed`)
+  - `POST /api/appointments/:id/status` - update status (`Waiting` / `Called` / `Completed` / `Missed`)
   - `GET /api/current` - return the currently called appointment
   - `GET /api/events` - SSE stream for real-time display updates
+  - `WS /ws` - WebSocket stream for real-time display updates (bonus)
 - Uses the KeshavSoft `json-write-path` package to update appointment fields by JSONPath (`status`, `calledAt`, `completedAt`) before persisting.
 - Persists data in `data/appointments.json` using atomic file writes (temp file + rename).
-- Broadcasts state changes to connected display/doctor clients via SSE.
+- Broadcasts state changes to connected display/doctor clients via WebSocket and SSE.
 
 ### Frontend
 
@@ -98,10 +104,11 @@ appointment-system/
   - Listens to SSE for cross-tab updates.
 
 - **Display page (`display.html` + `display.js`)**
-  - Connects to `/api/events` (SSE).
+  - Connects to `/ws` (WebSocket) with SSE fallback (`/api/events`).
   - Renders the current called appointment (name, number, status).
-  - Recovers current state on load/refresh via API/SSE initial state.
-  - Plays a short chime using Web Audio API when a `called` event is received.
+  - Shows next-waiting queue and recent calls.
+  - Recovers current state on load/refresh via API/real-time initial state.
+  - Plays a chime (Web Audio API) and voice announcement (SpeechSynthesis) when a `called` event is received.
 
 ### Data model (`data/appointments.json`)
 
@@ -174,4 +181,5 @@ Screenshots of both interfaces are included in the `screenshots/` folder:
 - Multiple display screens can be opened at the same time; all receive live updates via SSE.
 - Data is stored locally in `data/appointments.json`.
 - The implementation is intentionally small and readable for assessment review.
+
 

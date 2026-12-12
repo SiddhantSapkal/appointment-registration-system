@@ -17,6 +17,7 @@
         </div>
       </div>
       <div class="topbar-actions">
+        <button type="button" class="btn btn-primary" id="call-next-btn">Call Next</button>
         <a class="btn btn-secondary" href="/display.html" target="_blank" rel="noopener">Open Display Screen</a>
       </div>
     </header>
@@ -28,7 +29,11 @@
           <div id="doctor-now-serving" style="font-size:28px; font-weight:800; color:#0f5f8f;">No appointment called</div>
           <div id="doctor-now-serving-meta" class="muted" style="margin-top:4px; font-size:14px;">Call a patient from the list to update the display screen.</div>
         </div>
-        <div id="doctor-now-serving-status"></div>
+        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+          <div id="doctor-now-serving-status"></div>
+          <button type="button" class="btn btn-secondary btn-small" id="recall-btn">Recall</button>
+          <button type="button" class="btn btn-secondary btn-small" id="complete-current-btn">Mark Completed</button>
+        </div>
       </div>
     </div>
 

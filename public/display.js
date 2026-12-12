@@ -10,6 +10,7 @@
   const soundEnabledInput = document.getElementById("sound-enabled");
   const voiceEnabledInput = document.getElementById("voice-enabled");
   const testSoundBtn = document.getElementById("test-sound-btn");
+  const fullscreenBtn = document.getElementById("fullscreen-btn");
 
   let lastCalledId = null;
   let lastCalledAt = null;
@@ -234,6 +235,24 @@
     }
   }
 
+  function handleRealtimeMessage(msg) {
+    if (!msg || !msg.event) return;
+    if (msg.event === "state") {
+      handleState(msg.data || {}, { playSound: false });
+      setConnection("live");
+    }
+    if (msg.event === "called") {
+      const current = msg.data && msg.data.current ? msg.data.current : null;
+      if (current) {
+        announceAppointment(current);
+        lastCalledId = current.id;
+        lastCalledAt = current.calledAt || null;
+      }
+      fetchInitialStateQuiet();
+      setConnection("live");
+    }
+  }
+
   function connectSse() {
     setConnection("connecting");
     try {
@@ -245,12 +264,7 @@
 
       source.addEventListener("state", (event) => {
         try {
-          const payload = JSON.parse(event.data);
-          // Initial state from server: don't chime. Subsequent state updates also shouldn't chime
-          // unless accompanied by an explicit "called" event.
-          const shouldPlay = false;
-          handleState(payload, { playSound: shouldPlay });
-          setConnection("live");
+          handleRealtimeMessage({ event: "state", data: JSON.parse(event.data) });
         } catch {
           // ignore malformed event
         }
@@ -258,15 +272,7 @@
 
       source.addEventListener("called", (event) => {
         try {
-          const payload = JSON.parse(event.data);
-          // A call happened: announce and refresh full state.
-          if (payload && payload.current) {
-            announceAppointment(payload.current);
-            lastCalledId = payload.current.id;
-            lastCalledAt = payload.current.calledAt || null;
-          }
-          fetchInitialStateQuiet();
-          setConnection("live");
+          handleRealtimeMessage({ event: "called", data: JSON.parse(event.data) });
         } catch {
           // ignore
         }
@@ -274,12 +280,42 @@
 
       source.onerror = () => {
         setConnection("offline");
-        // EventSource retries automatically.
       };
+      return source;
     } catch {
       setConnection("offline");
-      // Fallback to polling
       setInterval(fetchInitialState, 5000);
+      return null;
+    }
+  }
+
+  function connectWebSocket() {
+    if (!("WebSocket" in window)) return false;
+    try {
+      const proto = window.location.protocol === "https:" ? "wss" : "ws";
+      const ws = new WebSocket(`${proto}://${window.location.host}/ws`);
+      setConnection("connecting");
+
+      ws.onopen = () => setConnection("live");
+      ws.onmessage = (event) => {
+        try {
+          const msg = JSON.parse(event.data);
+          handleRealtimeMessage(msg);
+        } catch {
+          // ignore
+        }
+      };
+      ws.onclose = () => {
+        setConnection("offline");
+        // fallback to SSE
+        connectSse();
+      };
+      ws.onerror = () => {
+        try { ws.close(); } catch {}
+      };
+      return true;
+    } catch {
+      return false;
     }
   }
 
@@ -326,8 +362,27 @@
       announceAppointment({ id: "APT-000", name: "Test Patient", number: 0 });
     });
   }
+  if (fullscreenBtn) {
+    fullscreenBtn.addEventListener("click", async () => {
+      try {
+        if (!document.fullscreenElement) {
+          await document.documentElement.requestFullscreen();
+          fullscreenBtn.textContent = "Exit Fullscreen";
+        } else {
+          await document.exitFullscreen();
+          fullscreenBtn.textContent = "Fullscreen";
+        }
+      } catch {
+        // Fullscreen not supported/allowed.
+      }
+    });
+    document.addEventListener("fullscreenchange", () => {
+      fullscreenBtn.textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen";
+    });
+  }
 
   // Initial load (recover current appointment after refresh)
   fetchInitialState();
-  connectSse();
+  const wsOk = connectWebSocket();
+  if (!wsOk) connectSse();
 })();

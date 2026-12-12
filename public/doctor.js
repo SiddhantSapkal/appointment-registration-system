@@ -12,6 +12,9 @@
   const nowServingEl = document.getElementById("doctor-now-serving");
   const nowServingMetaEl = document.getElementById("doctor-now-serving-meta");
   const nowServingStatusEl = document.getElementById("doctor-now-serving-status");
+  const callNextBtn = document.getElementById("call-next-btn");
+  const recallBtn = document.getElementById("recall-btn");
+  const completeCurrentBtn = document.getElementById("complete-current-btn");
 
   let appointments = [];
   let currentCalledId = null;
@@ -39,8 +42,19 @@
     const cls =
       status === "Called" ? "badge-called" :
       status === "Completed" ? "badge-completed" :
+      status === "Missed" ? "badge-completed" :
       "badge-waiting";
     return `<span class="badge ${cls}">${escapeHtml(status)}</span>`;
+  }
+
+  function phoneLink(mobile) {
+    const clean = String(mobile || "").replace(/[^\d+]/g, "");
+    return clean ? `tel:${clean}` : "#";
+  }
+
+  function waLink(mobile) {
+    const digits = String(mobile || "").replace(/\D/g, "");
+    return digits ? `https://wa.me/${digits}` : "#";
   }
 
   function formatTime(iso) {
@@ -75,8 +89,10 @@
     tbody.innerHTML = rows.map((a) => {
       const time = a.calledAt ? `Called ${formatTime(a.calledAt)}` : (a.createdAt ? `Registered ${formatTime(a.createdAt)}` : "");
       const callDisabled = a.status === "Completed" ? "disabled" : "";
-      const callLabel = a.status === "Called" ? "Call Again" : "Call";
+      const callLabel = a.status === "Called" ? "Recall" : "Call";
       const isCurrent = a.id === currentCalledId;
+      const tel = phoneLink(a.mobile);
+      const wa = waLink(a.mobile);
       return `
         <tr data-id="${escapeHtml(a.id)}" style="${isCurrent ? "background:#f0f9f4;" : ""}">
           <td class="mono">${escapeHtml(a.id)}${isCurrent ? '<div style="font-size:11px;color:#1a7a52;font-weight:700;margin-top:4px;">NOW SERVING</div>' : ""}</td>
@@ -84,7 +100,13 @@
             <div>${escapeHtml(a.name)}</div>
             <div class="muted" style="font-size:12px;margin-top:2px;">${escapeHtml(time)}</div>
           </td>
-          <td class="mono">${escapeHtml(a.mobile)}</td>
+          <td class="mono">
+            <div>${escapeHtml(a.mobile)}</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+              <a class="btn btn-secondary btn-small" href="${escapeHtml(tel)}">Phone</a>
+              <a class="btn btn-secondary btn-small" href="${escapeHtml(wa)}" target="_blank" rel="noopener">WhatsApp</a>
+            </div>
+          </td>
           <td>
             <div style="display:flex;flex-direction:column;gap:8px;align-items:flex-start;">
               ${statusBadge(a.status)}
@@ -92,12 +114,14 @@
                 <option value="Waiting" ${a.status === "Waiting" ? "selected" : ""}>Waiting</option>
                 <option value="Called" ${a.status === "Called" ? "selected" : ""}>Called</option>
                 <option value="Completed" ${a.status === "Completed" ? "selected" : ""}>Completed</option>
+                <option value="Missed" ${a.status === "Missed" ? "selected" : ""}>Missed</option>
               </select>
             </div>
           </td>
           <td>
             <div class="action-cell">
               <button type="button" class="btn btn-call" data-action="call" data-id="${escapeHtml(a.id)}" ${callDisabled}>${callLabel}</button>
+              <button type="button" class="btn btn-secondary btn-small" data-action="complete" data-id="${escapeHtml(a.id)}">Complete</button>
             </div>
           </td>
         </tr>
@@ -184,6 +208,17 @@
     }
   }
 
+  async function callNext() {
+    try {
+      const res = await fetch("/api/appointments/call-next", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "No waiting appointments.");
+      await loadAppointments();
+    } catch (err) {
+      alert(err.message || "Failed to call next appointment.");
+    }
+  }
+
   async function updateStatus(id, status) {
     try {
       const res = await fetch(`/api/appointments/${encodeURIComponent(id)}/status`, {
@@ -203,10 +238,13 @@
   tbody.addEventListener("click", (event) => {
     const target = event.target;
     if (!(target instanceof HTMLElement)) return;
-    const btn = target.closest("[data-action='call']");
+    const btn = target.closest("[data-action]");
     if (!(btn instanceof HTMLElement)) return;
     const id = btn.getAttribute("data-id");
-    if (id) callAppointment(id);
+    const action = btn.getAttribute("data-action");
+    if (!id || !action) return;
+    if (action === "call") callAppointment(id);
+    if (action === "complete") updateStatus(id, "Completed");
   });
 
   tbody.addEventListener("change", (event) => {
@@ -221,6 +259,15 @@
   refreshBtn.addEventListener("click", () => {
     clearMessage();
     loadAppointments();
+  });
+  callNextBtn.addEventListener("click", callNext);
+  recallBtn.addEventListener("click", () => {
+    if (!currentCalledId) return alert("No current appointment to recall.");
+    callAppointment(currentCalledId);
+  });
+  completeCurrentBtn.addEventListener("click", () => {
+    if (!currentCalledId) return alert("No current appointment to complete.");
+    updateStatus(currentCalledId, "Completed");
   });
   form.addEventListener("submit", registerPatient);
 

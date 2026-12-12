@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import writePath from "json-write-path";
+import { WebSocketServer } from "ws";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -13,6 +14,8 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 
 /** @type {Set<http.ServerResponse>} */
 const sseClients = new Set();
+/** @type {Set<import('ws').WebSocket>} */
+const wsClients = new Set();
 
 function ensureDb() {
   const dir = path.dirname(DATA_FILE);
@@ -28,7 +31,6 @@ function readDb() {
   const raw = fs.readFileSync(DATA_FILE, "utf-8");
   try {
     const db = JSON.parse(raw);
-    // basic shape guard
     if (!db || typeof db !== "object") throw new Error("bad");
     if (!Array.isArray(db.appointments)) db.appointments = [];
     if (typeof db.lastNumber !== "number") db.lastNumber = db.appointments.length;
@@ -97,12 +99,22 @@ function readBody(req) {
 }
 
 function broadcast(event, data) {
-  const message = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const payload = JSON.stringify({ event, data });
+  const sseMessage = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+
   for (const client of sseClients) {
     try {
-      client.write(message);
+      client.write(sseMessage);
     } catch {
       sseClients.delete(client);
+    }
+  }
+
+  for (const client of wsClients) {
+    try {
+      if (client.readyState === 1) client.send(payload);
+    } catch {
+      wsClients.delete(client);
     }
   }
 }
@@ -123,7 +135,6 @@ function emitState() {
 
 function serveStatic(req, res, urlPath) {
   let filePath = urlPath === "/" ? "/index.html" : urlPath;
-  // prevent path traversal
   const safePath = path.normalize(filePath).replace(/^([/\\])+/, "");
   const fullPath = path.join(PUBLIC_DIR, safePath);
   if (!fullPath.startsWith(PUBLIC_DIR)) {
@@ -154,6 +165,34 @@ function serveStatic(req, res, urlPath) {
   res.end(content);
 }
 
+function normalizeMobile(mobile) {
+  return String(mobile || "").trim();
+}
+
+function isValidMobile(mobile) {
+  return /^[0-9+\-\s]{7,15}$/.test(mobile);
+}
+
+function getNextWaiting(db) {
+  return [...db.appointments]
+    .filter((a) => a.status === "Waiting")
+    .sort((a, b) => a.number - b.number)[0] || null;
+}
+
+function callAppointmentById(db, id) {
+  const appt = db.appointments.find((a) => a.id === id);
+  if (!appt) return { error: "Appointment not found.", status: 404 };
+  const calledAt = new Date().toISOString();
+  setAppointmentField(db, id, "status", "Called");
+  setAppointmentField(db, id, "calledAt", calledAt);
+  db.currentCalledId = id;
+  writeDb(db);
+  const updated = readDb().appointments.find((a) => a.id === id);
+  emitState();
+  broadcast("called", { current: updated });
+  return { appointment: updated };
+}
+
 async function handleApi(req, res, url) {
   const { pathname } = url;
   const method = req.method || "GET";
@@ -168,12 +207,12 @@ async function handleApi(req, res, url) {
     });
     res.write("\n");
     sseClients.add(res);
-    // send initial state
     const db = readDb();
     res.write(
       `event: state\ndata: ${JSON.stringify({
         current: getCurrentAppointment(db),
         appointments: db.appointments,
+        currentCalledId: db.currentCalledId || null,
       })}\n\n`
     );
     req.on("close", () => {
@@ -200,11 +239,11 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: err.message });
     }
     const name = String(body.name || "").trim();
-    const mobile = String(body.mobile || "").trim();
+    const mobile = normalizeMobile(body.mobile);
 
     if (!name) return sendJson(res, 400, { error: "Name is required." });
     if (!mobile) return sendJson(res, 400, { error: "Mobile number is required." });
-    if (!/^[0-9+\-\s]{7,15}$/.test(mobile)) {
+    if (!isValidMobile(mobile)) {
       return sendJson(res, 400, { error: "Enter a valid mobile number (7-15 digits)." });
     }
 
@@ -226,26 +265,24 @@ async function handleApi(req, res, url) {
     return sendJson(res, 201, { appointment });
   }
 
+  // POST /api/appointments/call-next
+  if (method === "POST" && pathname === "/api/appointments/call-next") {
+    const db = readDb();
+    const next = getNextWaiting(db);
+    if (!next) return sendJson(res, 404, { error: "No waiting appointments." });
+    const result = callAppointmentById(db, next.id);
+    if (result.error) return sendJson(res, result.status || 400, { error: result.error });
+    return sendJson(res, 200, { appointment: result.appointment });
+  }
+
   // POST /api/appointments/:id/call
   const callMatch = pathname.match(/^\/api\/appointments\/([^/]+)\/call$/);
   if (method === "POST" && callMatch) {
     const id = decodeURIComponent(callMatch[1]);
     const db = readDb();
-    const appt = db.appointments.find((a) => a.id === id);
-    if (!appt) return sendJson(res, 404, { error: "Appointment not found." });
-
-    // Update appointment fields using KeshavSoft json-write-path.
-    const calledAt = new Date().toISOString();
-    setAppointmentField(db, id, "status", "Called");
-    setAppointmentField(db, id, "calledAt", calledAt);
-    db.currentCalledId = id;
-    writeDb(db);
-
-    const updated = readDb().appointments.find((a) => a.id === id);
-    emitState();
-    // Also send a specific "called" event so display can play sound
-    broadcast("called", { current: updated });
-    return sendJson(res, 200, { appointment: updated });
+    const result = callAppointmentById(db, id);
+    if (result.error) return sendJson(res, result.status || 400, { error: result.error });
+    return sendJson(res, 200, { appointment: result.appointment });
   }
 
   // POST /api/appointments/:id/status
@@ -259,7 +296,7 @@ async function handleApi(req, res, url) {
       return sendJson(res, 400, { error: err.message });
     }
     const status = String(body.status || "").trim();
-    const allowed = ["Waiting", "Called", "Completed"];
+    const allowed = ["Waiting", "Called", "Completed", "Missed"];
     if (!allowed.includes(status)) {
       return sendJson(res, 400, { error: `Status must be one of: ${allowed.join(", ")}` });
     }
@@ -267,7 +304,6 @@ async function handleApi(req, res, url) {
     const appt = db.appointments.find((a) => a.id === id);
     if (!appt) return sendJson(res, 404, { error: "Appointment not found." });
 
-    // Update appointment fields using KeshavSoft json-write-path.
     setAppointmentField(db, id, "status", status);
     if (status === "Called") {
       setAppointmentField(db, id, "calledAt", new Date().toISOString());
@@ -313,6 +349,28 @@ const server = http.createServer(async (req, res) => {
       res.end();
     }
   }
+});
+
+// WebSocket channel (bonus) - mirrors SSE state/called events.
+const wss = new WebSocketServer({ server, path: "/ws" });
+wss.on("connection", (socket) => {
+  wsClients.add(socket);
+  try {
+    const db = readDb();
+    socket.send(JSON.stringify({
+      event: "state",
+      data: {
+        current: getCurrentAppointment(db),
+        appointments: db.appointments,
+        currentCalledId: db.currentCalledId || null,
+      },
+    }));
+  } catch {
+    // ignore
+  }
+
+  socket.on("close", () => wsClients.delete(socket));
+  socket.on("error", () => wsClients.delete(socket));
 });
 
 server.listen(PORT, () => {
