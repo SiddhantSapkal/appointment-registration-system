@@ -1,0 +1,16 @@
+{
+  "name": "appointment-registration-system",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Appointment Registration & Notification System (KeshavSoft practical assessment)",
+  "scripts": {
+    "start": "node app.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "json-write-path": "^1.6.1"
+  }
+}

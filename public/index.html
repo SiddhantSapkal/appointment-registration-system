@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Appointment Registration | Doctor Interface</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">+</div>
+        <div>
+          <h1>Appointment Registration</h1>
+          <p>Doctor interface for patient registration, calling, and status updates.</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <a class="btn btn-secondary" href="/display.html" target="_blank" rel="noopener">Open Display Screen</a>
+      </div>
+    </header>
+
+    <div class="grid">
+      <section class="card" aria-labelledby="register-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="register-heading">Register Patient</h2>
+            <p>Create a new appointment and generate a token number.</p>
+          </div>
+        </div>
+        <div class="card-body">
+          <form id="register-form" novalidate>
+            <div class="form-group">
+              <label for="patient-name">Patient name</label>
+              <input id="patient-name" name="name" type="text" autocomplete="name" placeholder="Enter patient name" required>
+            </div>
+            <div class="form-group">
+              <label for="patient-mobile">Mobile number</label>
+              <input id="patient-mobile" name="mobile" type="tel" autocomplete="tel" placeholder="Enter mobile number" required>
+              <div class="form-hint">7-15 digits. Spaces, + or - are allowed.</div>
+            </div>
+            <div class="form-actions">
+              <button type="submit" class="btn btn-primary" id="register-btn">Register &amp; Generate Number</button>
+            </div>
+            <div id="form-message" class="message" role="status" aria-live="polite"></div>
+          </form>
+        </div>
+      </section>
+
+      <section class="card" aria-labelledby="appointments-heading">
+        <div class="card-header">
+          <div>
+            <h2 id="appointments-heading">Registered Appointments</h2>
+            <p>Call the next patient and update appointment status.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-small" id="refresh-btn">Refresh</button>
+        </div>
+        <div class="card-body">
+          <div class="stats" aria-label="Appointment summary">
+            <div class="stat">
+              <div class="stat-label">Total</div>
+              <div class="stat-value" id="stat-total">0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">Waiting</div>
+              <div class="stat-value" id="stat-waiting">0</div>
+            </div>
+            <div class="stat">
+              <div class="stat-label">Completed</div>
+              <div class="stat-value" id="stat-completed">0</div>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>No.</th>
+                  <th>Patient name</th>
+                  <th>Mobile</th>
+                  <th>Status</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="appointments-body">
+                <tr class="empty-row"><td colspan="5">No appointments registered yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script src="/doctor.js"></script>
+</body>
+</html>

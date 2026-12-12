@@ -1,0 +1,170 @@
+# Appointment Registration & Notification System
+
+A small Appointment Registration and Notification System built for the KeshavSoft Practical Developer Assessment.
+
+It provides two interfaces:
+
+- **Doctor / Registration Interface** (`/`): register patients, generate appointment numbers, view appointments, call appointments, and update status.
+- **Display Interface** (`/display.html`): shows the currently called appointment in real time and plays a notification sound when a new appointment is called.
+
+## Features
+
+- Register a patient with **name** and **mobile number**
+- Auto-generate an appointment number (`APT-001`, `APT-002`, ...)
+- Save appointment details in a JSON file (`data/appointments.json`)
+- Display registered appointments in a table
+- Call an appointment with a **Call** button
+- Update appointment status: **Waiting**, **Called**, **Completed**
+- Live display screen updates when the doctor calls an appointment (SSE)
+- Current appointment recovery after browser refresh (state is read from server/JSON)
+- Notification sound on the display screen when a new appointment is called (bonus)
+
+## Tech Stack
+
+- **Backend:** Node.js (built-in `http`, `fs`, `path` modules)
+- **Frontend:** HTML, CSS, JavaScript (no framework)
+- **Data storage:** JSON file (`data/appointments.json`)
+- **Real-time communication:** Server-Sent Events (SSE) using standard browser `EventSource` and Node HTTP streaming
+- **Notification sound:** Web Audio API (standard browser API)
+- **KeshavSoft library:** `json-write-path` (npm) for JSONPath-based appointment field updates
+
+External dependency (KeshavSoft): `json-write-path`.
+
+## KeshavSoft Libraries / Repositories Reviewed and Used
+
+Primary resource explored: https://github.com/keshavsoft
+
+### Repositories reviewed
+
+| Repository | What it provides | How it was used / considered |
+|---|---|---|
+| [`keshavsoft/json-write-path`](https://github.com/keshavsoft/json-write-path) | Declarative in-memory JSON mutation using JSONPath (`npm: json-write-path`) | **Used (runtime dependency).** The backend uses `writePath(...)` to locate an appointment by `id` (JSONPath) and update fields like `status`, `calledAt`, and `completedAt` before saving the JSON file. |
+| [`keshavsoft/json-traversal-core`](https://github.com/keshavsoft/json-traversal-core) | JSON tree traversal utility (used by KeshavSoft JSON tooling) | Reviewed as a related KeshavSoft building block; `json-write-path` is built on this ecosystem. |
+| [`keshavsoft/json-api-builder`](https://github.com/keshavsoft/json-api-builder) | Generates backend project structure/routes from JSON/ESTree definitions | Reviewed as a KeshavSoft backend scaffolding tool. Useful for larger generated APIs, but this assessment asks for a small, understandable working implementation, so a minimal hand-written Node.js server was chosen. |
+| [`keshavsoft/appointment-notifier-v1`](https://github.com/keshavsoft/appointment-notifier-v1) | Reference appointment notifier project in the KeshavSoft org | Reviewed to understand the domain and expected UX. Not used as a ready-made solution; this project is an independent implementation. |
+| [`keshavsoft/appointment-booking`](https://github.com/keshavsoft/appointment-booking) | Appointment booking sample | Reviewed for context only; not copied. |
+
+### KeshavSoft packages/libraries used
+
+- **`json-write-path`** (KeshavSoft, npm/GitHub) — used in `app.js` for JSONPath-based appointment field updates during call/status changes.
+
+### External dependencies
+
+- **`json-write-path`** (KeshavSoft package) — required for the JSON mutation step described above. No other external dependencies.
+
+## Application Architecture
+
+```text
+appointment-system/
+├── app.js                  # Node.js HTTP server (API + static file serving + SSE)
+├── package.json
+├── README.md
+├── data/
+│   └── appointments.json   # JSON data store
+└── public/
+    ├── index.html          # Doctor / Registration interface
+    ├── doctor.js           # Doctor UI logic (register, list, call, status update)
+    ├── display.html        # Waiting-area display interface
+    ├── display.js          # Display UI logic (SSE updates, sound notification)
+    └── styles.css          # Shared styles
+```
+
+### Backend (`app.js`)
+
+- Serves static files from `public/`.
+- Exposes JSON APIs:
+  - `GET /api/appointments` - list appointments
+  - `POST /api/appointments` - register a new appointment (validates input, generates number, saves to JSON)
+  - `POST /api/appointments/:id/call` - mark appointment as Called and set it as the current appointment
+  - `POST /api/appointments/:id/status` - update status (`Waiting` / `Called` / `Completed`)
+  - `GET /api/current` - return the currently called appointment
+  - `GET /api/events` - SSE stream for real-time display updates
+- Uses the KeshavSoft `json-write-path` package to update appointment fields by JSONPath (`status`, `calledAt`, `completedAt`) before persisting.
+- Persists data in `data/appointments.json` using atomic file writes (temp file + rename).
+- Broadcasts state changes to connected display/doctor clients via SSE.
+
+### Frontend
+
+- **Doctor page (`index.html` + `doctor.js`)**
+  - Registration form posts to `/api/appointments`.
+  - Loads and renders appointments from `/api/appointments`.
+  - Call button posts to `/api/appointments/:id/call`.
+  - Status dropdown posts to `/api/appointments/:id/status`.
+  - Listens to SSE for cross-tab updates.
+
+- **Display page (`display.html` + `display.js`)**
+  - Connects to `/api/events` (SSE).
+  - Renders the current called appointment (name, number, status).
+  - Recovers current state on load/refresh via API/SSE initial state.
+  - Plays a short chime using Web Audio API when a `called` event is received.
+
+### Data model (`data/appointments.json`)
+
+```json
+{
+  "lastNumber": 1,
+  "currentCalledId": "APT-001",
+  "appointments": [
+    {
+      "id": "APT-001",
+      "number": 1,
+      "name": "Patient Name",
+      "mobile": "9876543210",
+      "status": "Waiting | Called | Completed",
+      "createdAt": "ISO timestamp",
+      "calledAt": "ISO timestamp or null",
+      "completedAt": "ISO timestamp or null"
+    }
+  ]
+}
+```
+
+## Setup and Run
+
+### Prerequisites
+
+- Node.js 18+ (Node 20+ recommended)
+- npm (included with Node.js)
+- Git (for cloning/submission)
+
+### Install
+
+Install dependencies (includes the KeshavSoft `json-write-path` package):
+
+```bash
+npm install
+```
+
+### Run
+
+```bash
+npm start
+```
+
+The server starts at:
+
+- Doctor/Registration: http://localhost:3000/
+- Display screen: http://localhost:3000/display.html
+
+### Manual test flow
+
+1. Open the doctor page at `http://localhost:3000/`.
+2. Register a patient (name + mobile).
+3. Confirm the appointment appears in the table with a generated number.
+4. Open the display page at `http://localhost:3000/display.html`.
+5. Click **Call** for an appointment in the doctor page.
+6. Confirm the display page updates and plays a notification sound (ensure sound is enabled and the page has had a user interaction).
+7. Change status to **Completed** from the doctor page and confirm the display shows the updated status.
+
+## Screenshots
+
+Screenshots of both interfaces are included in the `screenshots/` folder:
+
+- `screenshots/doctor-interface.png` - Doctor/Registration interface
+- `screenshots/display-interface.png` - Display interface (Now Serving)
+
+## Notes
+
+- The display uses browser audio; most browsers require a user interaction before sound can play. Click/tap the display page once if sound is blocked.
+- Data is stored locally in `data/appointments.json`.
+- The implementation is intentionally small and readable for assessment review.
